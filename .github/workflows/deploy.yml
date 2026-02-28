@@ -1,0 +1,44 @@
+name: Deploy API to OCI
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install local dependencies
+        run: npm ci
+
+      - name: Deploy to OCI Server via rsync
+        uses: easingthemes/ssh-deploy@main
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          REMOTE_HOST: "68.233.114.111"
+          REMOTE_USER: "ubuntu"
+          SOURCE: "/"
+          TARGET: "/var/www/api.sunitmathur.com/"
+          EXCLUDE: "/node_modules/, /.git/, /.github/"
+
+      - name: Restart PM2 on Server
+        uses: appleboy/ssh-action@master
+        with:
+          host: "68.233.114.111"
+          username: "ubuntu"
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            cd /var/www/api.sunitmathur.com
+            npm install --production
+            pm2 start ecosystem.config.js || pm2 reload api-server
+            pm2 save
